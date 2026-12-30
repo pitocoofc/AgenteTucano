@@ -6,11 +6,48 @@ namespace AgenteTucano.Services;
 
 public class GemmaClient
 {
-    // Lista de ferramentas no formato de developer message do FunctionGemma.
+    // O template do FunctionGemma (com --jinja) formata o campo "tools" como declaracoes:
+    // <start_function_declaration>declaration:calculadora{...}<end_function_declaration>.
+    // Enviar a lista de ferramentas como JSON na developer message gera saída quebrada.
     private const string MensagemDeveloper =
-        """You are a model that can do function calling with the following functions. Available tools: [{"name":"calculadora","description":"Executa operações matemáticas","parameters":{"type":"object","properties":{"expressao":{"type":"string"}},"required":["expressao"]}},{"name":"ler_arquivo","description":"Lê arquivo de texto","parameters":{"type":"object","properties":{"caminho":{"type":"string"}},"required":["caminho"]}}]""";
+        "You are a model that can do function calling with the following functions";
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
+    private static readonly object[] Ferramentas =
+    {
+        new
+        {
+            type = "function",
+            function = new
+            {
+                name = "calculadora",
+                description = "Executa operações matemáticas",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new { expressao = new { type = "string" } },
+                    required = new[] { "expressao" }
+                }
+            }
+        },
+        new
+        {
+            type = "function",
+            function = new
+            {
+                name = "ler_arquivo",
+                description = "Lê arquivo de texto",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new { caminho = new { type = "string" } },
+                    required = new[] { "caminho" }
+                }
+            }
+        }
+    };
+
+    // Timeout alto porque modelos grandes em CPU/GPU fraca podem demorar varios minutos.
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly AppSettings _settings;
 
     public GemmaClient(AppSettings settings)
@@ -30,6 +67,7 @@ public class GemmaClient
                 new { role = "developer", content = MensagemDeveloper },
                 new { role = "user", content = intencaoIngles }
             },
+            tools = Ferramentas,
             max_tokens = 200,
             temperature = 0.1,
             stop = new[] { "<end_function_call>" }

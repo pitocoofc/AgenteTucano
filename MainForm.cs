@@ -19,17 +19,22 @@ public partial class MainForm : Form
     private readonly TucanoClient _tucano;
     private readonly GemmaClient _gemma;
     private readonly ModelDownloader _downloader = new();
+    private readonly LlamaServerManager _servidores;
+    private readonly CancellationTokenSource _vidaCts = new();
     private readonly Font _fonteNegrito;
     private readonly Font _fonteItalico;
 
     private bool _ocupado;
     private bool _baixando;
+    private bool _iniciando;
+    private bool _servidoresProntos;
 
     public MainForm(AppSettings settings)
     {
         _settings = settings;
         _tucano = new TucanoClient(settings);
         _gemma = new GemmaClient(settings);
+        _servidores = new LlamaServerManager(settings);
         InitializeComponent();
         _fonteNegrito = new Font(richChat.Font, FontStyle.Bold);
         _fonteItalico = new Font(richChat.Font, FontStyle.Italic);
@@ -75,15 +80,22 @@ public partial class MainForm : Form
         AppendStatusChat("Pasta de modelos: " + _settings.ModelsPath);
 
         VerificarModelos();
+
+        if (ModelosCompletos)
+            _ = PrepararServidoresAsync();
     }
 
     private void MainForm_FormClosing(object? sender, FormClosingEventArgs e)
     {
+        _vidaCts.Cancel();
         _downloader.Cancelar();
+        _servidores.Parar();
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        _servidores.Dispose();
+        _vidaCts.Dispose();
         _fonteNegrito.Dispose();
         _fonteItalico.Dispose();
         base.OnFormClosed(e);
@@ -107,7 +119,7 @@ public partial class MainForm : Form
 
     private void btnLimpar_Click(object? sender, EventArgs e)
     {
-        if (_ocupado || _baixando)
+        if (_ocupado || _baixando || _iniciando)
             return;
 
         richChat.Clear();
@@ -120,7 +132,7 @@ public partial class MainForm : Form
 
     private async Task EnviarMensagemAsync()
     {
-        if (_ocupado || _baixando)
+        if (_ocupado || _baixando || _iniciando)
             return;
 
         string pergunta = txtEntrada.Text.Trim();
@@ -177,18 +189,25 @@ public partial class MainForm : Form
         finally
         {
             DefinirOcupado(false);
-            if (!_baixando)
-                lblStatus.Text = ModelosCompletos ? "Pronto" : "Modelos não encontrados";
+            if (!_baixando && !_iniciando)
+                lblStatus.Text = _servidoresProntos ? "Pronto" : (ModelosCompletos ? "Servidor não iniciado" : "Modelos não encontrados");
         }
     }
 
     private void DefinirOcupado(bool ocupado)
     {
         _ocupado = ocupado;
-        btnEnviar.Enabled = !ocupado && !_baixando;
-        btnLimpar.Enabled = !ocupado && !_baixando;
-        btnBaixar.Enabled = !ocupado && !_baixando && !ModelosCompletos;
-        UseWaitCursor = ocupado;
+        AtualizarBotoes();
+    }
+
+    private void AtualizarBotoes()
+    {
+        bool livre = !_ocupado && !_baixando && !_iniciando;
+        btnEnviar.Enabled = livre;
+        btnLimpar.Enabled = livre;
+        btnBaixar.Enabled = livre && !ModelosCompletos;
+        txtEntrada.Enabled = !_baixando;
+        UseWaitCursor = _ocupado;
     }
 
     private void DefinirStatus(string texto)
@@ -218,7 +237,7 @@ public partial class MainForm : Form
 
     private async void btnBaixar_Click(object? sender, EventArgs e)
     {
-        if (_baixando || _ocupado)
+        if (_baixando || _ocupado || _iniciando)
             return;
 
         _baixando = true;
@@ -260,9 +279,51 @@ public partial class MainForm : Form
             progressBar.Value = 0;
             progressBar.Style = ProgressBarStyle.Continuous;
             txtEntrada.Enabled = true;
-            btnEnviar.Enabled = true;
-            btnLimpar.Enabled = true;
-            btnBaixar.Enabled = !ModelosCompletos;
+            AtualizarBotoes();
+        }
+
+        if (ModelosCompletos)
+            await PrepararServidoresAsync();
+    }
+
+    // ---------------------------------------------------------------------
+    // Início automático dos servidores llama-server
+    // ---------------------------------------------------------------------
+
+    private async Task PrepararServidoresAsync()
+    {
+        if (_ocupado || _baixando || _iniciando || !ModelosCompletos || _vidaCts.IsCancellationRequested)
+            return;
+
+        _iniciando = true;
+        AtualizarBotoes();
+
+        try
+        {
+            lblStatus.Text = "Verificando servidores...";
+            var mensagens = new Progress<string>(mensagem =>
+            {
+                lblStatus.Text = mensagem;
+                AppendStatusChat(mensagem);
+            });
+            await _servidores.PrepararAsync(mensagens, _vidaCts.Token);
+            _servidoresProntos = true;
+            lblStatus.Text = "Pronto";
+        }
+        catch (OperationCanceledException)
+        {
+            // A janela está fechando.
+        }
+        catch (Exception ex)
+        {
+            _servidoresProntos = false;
+            AppendErro("Não foi possível iniciar o llama-server: " + ex.Message);
+            lblStatus.Text = "Servidor não iniciado";
+        }
+        finally
+        {
+            _iniciando = false;
+            AtualizarBotoes();
         }
     }
 

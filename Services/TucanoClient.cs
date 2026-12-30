@@ -12,7 +12,8 @@ public class TucanoClient
     private const string PromptResposta =
         "Você é um assistente em português. Responda de forma natural usando o resultado da ferramenta.";
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
+    // Timeout alto porque modelos em CPU/GPU fraca podem demorar varios minutos.
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly AppSettings _settings;
 
     public TucanoClient(AppSettings settings)

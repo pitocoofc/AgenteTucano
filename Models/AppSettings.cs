@@ -11,6 +11,8 @@ public class AppSettings
     public string GemmaModelUrl { get; set; } = "https://huggingface.co/ggml-org/functiongemma-270m-it-GGUF/resolve/main/functiongemma-270m-it-q8_0.gguf";
     public string TucanoModelFileName { get; set; } = "models-0.5B-Q4_K_M.gguf";
     public string GemmaModelFileName { get; set; } = "functiongemma-270m-it-q8_0.gguf";
+    public string LlamaServerPath { get; set; } = @"%LOCALAPPDATA%\AgenteTucano\llama\llama-server.exe";
+    public string LlamaServerDownloadUrl { get; set; } = "https://github.com/ggml-org/llama.cpp/releases/download/b13810/llama-b13810-bin-win-cpu-x64.zip";
 
     /// <summary>Erro ao ler o appsettings.json, se houver. O app continua com os valores padrão.</summary>
     public string? LoadError { get; private set; }
@@ -54,11 +56,14 @@ public class AppSettings
         settings.GemmaModelUrl = Fallback(settings.GemmaModelUrl, padrao.GemmaModelUrl);
         settings.TucanoModelFileName = Fallback(settings.TucanoModelFileName, padrao.TucanoModelFileName);
         settings.GemmaModelFileName = Fallback(settings.GemmaModelFileName, padrao.GemmaModelFileName);
+        settings.LlamaServerPath = Fallback(settings.LlamaServerPath, padrao.LlamaServerPath);
+        settings.LlamaServerDownloadUrl = Fallback(settings.LlamaServerDownloadUrl, padrao.LlamaServerDownloadUrl);
 
         // Variáveis de ambiente sobrescrevem o arquivo.
         settings.TucanoUrl = Environment.GetEnvironmentVariable("AGENTETUCANO_TUCANO_URL") ?? settings.TucanoUrl;
         settings.GemmaUrl = Environment.GetEnvironmentVariable("AGENTETUCANO_GEMMA_URL") ?? settings.GemmaUrl;
         settings.ModelsDirectory = Environment.GetEnvironmentVariable("AGENTETUCANO_MODELS_DIRECTORY") ?? settings.ModelsDirectory;
+        settings.LlamaServerPath = Environment.GetEnvironmentVariable("AGENTETUCANO_LLAMA_SERVER_PATH") ?? settings.LlamaServerPath;
 
         return settings;
     }
